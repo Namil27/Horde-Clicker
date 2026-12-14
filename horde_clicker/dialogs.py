@@ -1,7 +1,7 @@
 import tkinter as tk
 from tkinter import ttk
 
-from .config import ACTION_NAMES, HOTKEYS, SPECIAL_KEYS, Action
+from .config import ACTION_NAMES, DEFAULT_HOLD_MS, DEFAULT_MOVE_DELAY_MS, HOTKEYS, SPECIAL_KEYS, Action
 
 
 BACKGROUND = "#171b22"
@@ -25,6 +25,8 @@ class ActionEditor(tk.Toplevel):
         self.key = tk.StringVar(value=action.key if action else "")
         self.wait = tk.StringVar(value=str(action.wait_ms) if action and action.kind == "wait" else "")
         self.after = tk.StringVar(value=str(action.after_ms) if action else "0")
+        self.move_delay = tk.StringVar(value=str(action.move_delay_ms if action else DEFAULT_MOVE_DELAY_MS))
+        self.hold = tk.StringVar(value=str(action.hold_ms if action else DEFAULT_HOLD_MS))
         self.note = tk.StringVar()
 
         form = ttk.Frame(self, padding=16)
@@ -47,12 +49,15 @@ class ActionEditor(tk.Toplevel):
         ttk.Button(self.coordinates, text="Захватить координаты", command=self._arm_capture).grid(
             row=2, column=0, columnspan=2, sticky="ew", pady=4
         )
+        self._entry(self.coordinates, 3, "После перемещения курсора, мс", self.move_delay)
+        self._entry(self.coordinates, 4, "Удержание кнопки, мс", self.hold)
         self.keyboard = ttk.Frame(self.fields)
         self.keyboard.columnconfigure(1, weight=1)
         ttk.Label(self.keyboard, text="Клавиша").grid(row=0, column=0, sticky="w")
         ttk.Combobox(self.keyboard, textvariable=self.key, values=SPECIAL_KEYS).grid(
             row=0, column=1, sticky="ew", padx=(12, 0), pady=4
         )
+        self._entry(self.keyboard, 1, "Удержание клавиши, мс", self.hold)
         self.waiting = ttk.Frame(self.fields)
         self.waiting.columnconfigure(1, weight=1)
         self._entry(self.waiting, 0, "Ожидание, мс", self.wait)
@@ -106,9 +111,12 @@ class ActionEditor(tk.Toplevel):
         kind = self._kind()
         values = {}
         if kind in ("left", "right"):
-            values = {"x": self.x.get(), "y": self.y.get()}
+            values = {
+                "x": self.x.get(), "y": self.y.get(),
+                "move_delay_ms": self.move_delay.get(), "hold_ms": self.hold.get(),
+            }
         elif kind == "key":
-            values = {"key": self.key.get()}
+            values = {"key": self.key.get(), "hold_ms": self.hold.get()}
         elif kind == "wait":
             values = {"wait_ms": self.wait.get()}
         try:

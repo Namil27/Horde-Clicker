@@ -115,35 +115,47 @@ class WindowsBackend:
             return WindowState.CLOSED
         return WindowState.ACTIVE if self.foreground() == target.hwnd else WindowState.AWAY
 
-    def perform(self, action, target, allowed):
-        if not allowed() or self.foreground() != target.hwnd:
+    def perform(self, action, target, allowed, wait):
+        if self.foreground() != target.hwnd or not allowed():
             return False
         if action.kind == "key":
-            key = getattr(self.keyboard.Key, action.key, action.key)
-            if self.foreground() != target.hwnd or not allowed():
-                return False
-            self._keyboard.tap(key)
+            controller = self._keyboard
+            control = getattr(self.keyboard.Key, action.key, action.key)
         else:
-            point = wt.POINT(action.x, action.y)
-            if self.root_window(self._window_at(point)) != target.hwnd:
-                if self.foreground() != target.hwnd:
-                    return False
-                raise ValueError(f"Точка ({action.x}, {action.y}) вне видимой области целевого окна.")
-            if not allowed() or self.foreground() != target.hwnd:
+            if not self._prepare_click(action, target, allowed, wait):
                 return False
-            if not self._set_cursor(action.x, action.y):
-                raise OSError("Не удалось переместить курсор в заданную точку.")
+            controller = self._mouse
+            control = self._buttons[action.kind]
+        if self.foreground() != target.hwnd or not allowed():
+            return False
+        try:
+            controller.press(control)
+            wait(action.hold_ms)
+        finally:
+            # Release belongs to this press, even if the foreground window changed.
+            controller.release(control)
+        return True
+
+    def _prepare_click(self, action, target, allowed, wait):
+        point = wt.POINT(action.x, action.y)
+        if self.root_window(self._window_at(point)) != target.hwnd:
             if self.foreground() != target.hwnd or not allowed():
                 return False
-            if self.cursor() != (action.x, action.y):
-                raise ValueError("Курсор сместился. Проверьте координаты и повторите запуск.")
-            if self.root_window(self._window_at(point)) != target.hwnd:
-                if self.foreground() != target.hwnd:
-                    return False
-                raise ValueError("Точка клика перекрыта другим окном.")
+            raise ValueError(f"Точка ({action.x}, {action.y}) вне видимой области целевого окна.")
+        if self.foreground() != target.hwnd or not allowed():
+            return False
+        if not self._set_cursor(action.x, action.y):
+            raise OSError("Не удалось переместить курсор в заданную точку.")
+        if not wait(action.move_delay_ms) or self.foreground() != target.hwnd or not allowed():
+            return False
+        if self.root_window(self._window_at(point)) != target.hwnd:
             if self.foreground() != target.hwnd or not allowed():
                 return False
-            self._mouse.click(self._buttons[action.kind])
+            raise ValueError("Точка клика перекрыта другим окном.")
+        if self.cursor() != (action.x, action.y):
+            if self.foreground() != target.hwnd or not allowed():
+                return False
+            raise ValueError("Курсор сместился. Проверьте координаты и повторите запуск.")
         return True
 
 

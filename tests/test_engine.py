@@ -16,7 +16,7 @@ class PlaybackTests(unittest.TestCase):
     def setUp(self):
         self.backend = Mock()
         self.backend.window_state.return_value = WindowState.ACTIVE
-        self.backend.perform.side_effect = lambda _action, _target, allowed: allowed()
+        self.backend.perform.side_effect = lambda _action, _target, allowed, _wait: allowed()
         self.player = Playback(self.backend)
         self.addCleanup(self.stop_player)
 
@@ -52,7 +52,7 @@ class PlaybackTests(unittest.TestCase):
     def test_delays_after_action_and_between_cycles(self):
         times = []
 
-        def perform(action, _target, _allowed):
+        def perform(action, _target, _allowed, _wait):
             times.append((action.key, monotonic()))
             return True
 
@@ -117,8 +117,9 @@ class PlaybackTests(unittest.TestCase):
         self.assertEqual(self.player.snapshot().cycles, 1)
 
     def test_rechecks_focus_between_actions(self):
-        def switch_window(_action, _target, _allowed):
-            self.backend.window_state.return_value = WindowState.AWAY
+        def switch_window(_action, _target, _allowed, _wait):
+            if self.backend.perform.call_count == 1:
+                self.backend.window_state.return_value = WindowState.AWAY
             return True
 
         self.backend.perform.side_effect = switch_window
@@ -138,7 +139,7 @@ class PlaybackTests(unittest.TestCase):
         self.start()
         self.player.join(1)
         self.assertEqual(self.backend.perform.call_count, 2)
-        self.assertEqual(self.backend.window_state.call_args_list, [call(TARGET), call(TARGET)])
+        self.assertEqual(self.backend.window_state.call_args_list, [call(TARGET)] * 3)
 
     def test_closed_window_stops_even_when_manually_paused(self):
         self.start((KEY,), cycle_ms=60_000, repeat_count=None)
@@ -170,7 +171,7 @@ class PlaybackTests(unittest.TestCase):
         entered = Event()
         release = Event()
 
-        def guarded(action, target, allowed):
+        def guarded(action, target, allowed, wait):
             entered.set()
             release.wait(1)
             return allowed()

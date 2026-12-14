@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from enum import Enum
+from functools import partial
 from threading import Event, Lock, Thread
 from time import monotonic
 from typing import Callable, Protocol
@@ -26,7 +27,9 @@ class WindowState(Enum):
 class Backend(Protocol):
     def window_state(self, target: Target) -> WindowState: ...
 
-    def perform(self, action: Action, target: Target, allowed: Callable[[], bool]) -> bool: ...
+    def perform(
+        self, action: Action, target: Target, allowed: Callable[[], bool], wait: Callable[[int], bool],
+    ) -> bool: ...
 
 
 @dataclass(frozen=True)
@@ -141,12 +144,28 @@ class Playback:
             self._stop.wait(min(remaining, self.POLL_SECONDS))
         return False
 
+    def _input_wait(self, target, milliseconds):
+        """Interrupt preparation or holding on pause, stop or loss of focus."""
+        deadline = monotonic() + milliseconds / 1000
+        while self._can_send():
+            window = self.backend.window_state(target)
+            if window is WindowState.CLOSED:
+                raise TargetClosed
+            if window is WindowState.AWAY:
+                return False
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                return self._can_send()
+            self._stop.wait(min(remaining, self.POLL_SECONDS))
+        return False
+
     def _action(self, action, target):
+        wait = partial(self._input_wait, target)
         while self._gate(target):
             if action.kind == "wait":
                 return self._delay(action.wait_ms, target)
-            if self.backend.perform(action, target, self._can_send):
-                return True
+            if self.backend.perform(action, target, self._can_send, wait):
+                return self._gate(target)
         return False
 
     def _run(self, settings, target):

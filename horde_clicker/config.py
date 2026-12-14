@@ -20,6 +20,8 @@ SPECIAL_KEYS = (
     *(f"f{number}" for number in range(1, 21)),
 )
 MAX_VALUE = 2_147_483_647
+DEFAULT_MOVE_DELAY_MS = 100
+DEFAULT_HOLD_MS = 100
 
 
 def integer(value, label, minimum=0):
@@ -42,11 +44,15 @@ class Action:
     y: int = 0
     key: str = ""
     wait_ms: int = 0
+    move_delay_ms: int = DEFAULT_MOVE_DELAY_MS
+    hold_ms: int = DEFAULT_HOLD_MS
 
     def __post_init__(self):
         if self.kind not in ACTION_NAMES:
             raise ValueError("Неизвестный тип действия.")
         object.__setattr__(self, "after_ms", integer(self.after_ms, "Задержка после действия, мс"))
+        object.__setattr__(self, "move_delay_ms", integer(self.move_delay_ms, "Задержка перед нажатием, мс"))
+        object.__setattr__(self, "hold_ms", integer(self.hold_ms, "Удержание, мс"))
         if self.kind in ("left", "right"):
             for name in ("x", "y"):
                 value = integer(getattr(self, name), name.upper(), -MAX_VALUE - 1)
